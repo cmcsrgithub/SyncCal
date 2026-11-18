@@ -1,0 +1,9 @@
+# Fallback for hosts where you can't point the domain's document root at /public:
+# everything is routed into public/, and app code/config stay unreachable.
+Options -Indexes
+<IfModule mod_rewrite.c>
+    RewriteEngine On
+    RewriteRule ^(src|views|bin|tests|storage|docs)(/|$) - [F,L]
+    RewriteRule ^(config\.php|config\.example\.php|README\.md|composer\.json)$ - [F,L]
+    RewriteRule ^(?!public/)(.*)$ public/$1 [L]
+</IfModule>
