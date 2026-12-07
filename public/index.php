@@ -1,63 +1,17 @@
 <?php
 
-declare(strict_types=1);
-
-require dirname(__DIR__) . '/src/bootstrap.php';
-
-use SyncCal\App;
-use SyncCal\Auth;
-use SyncCal\Http\Request;
-use SyncCal\Http\Response;
-use SyncCal\Http\Router;
-use SyncCal\View;
-
-App::boot();
-
-// Let PHP's built-in dev server serve real files (widget.js, assets).
-if (PHP_SAPI === 'cli-server') {
-    $file = __DIR__ . parse_url((string) $_SERVER['REQUEST_URI'], PHP_URL_PATH);
-    if (is_file($file)) {
-        return false;
-    }
+// Kept deliberately simple so even an old PHP version can run it and show a clear message.
+if (PHP_VERSION_ID < 80100) {
+    http_response_code(500);
+    header('Content-Type: text/html; charset=utf-8');
+    echo '<!doctype html><title>PHP update needed</title><div style="font:16px/1.5 system-ui,sans-serif;max-width:560px;margin:15vh auto;padding:0 16px">'
+        . '<h1 style="font-size:22px">SyncCal needs PHP 8.1 or newer</h1>'
+        . '<p>This site is running PHP ' . htmlspecialchars(PHP_VERSION) . '. In cPanel, open <b>MultiPHP Manager</b> or <b>Select PHP Version &rarr; Per Domain Settings</b>, '
+        . 'choose PHP 8.2 or newer for this domain, then reload this page.</p></div>';
+    exit;
 }
 
-$request = Request::fromGlobals();
-
-if (!App::installed()) {
-    // Before setup, derive the base URL from the request so the installer works in sub-folders too.
-    App::$config['app_url'] = (static function (): string {
-        $https = !empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off';
-        $dir = rtrim(str_replace('\\', '/', dirname((string) ($_SERVER['SCRIPT_NAME'] ?? '/'))), '/');
-        return ($https ? 'https' : 'http') . '://' . ($_SERVER['HTTP_HOST'] ?? 'localhost') . preg_replace('#/public$#', '', $dir);
-    })();
-    $request = Request::fromGlobals();
-    if ($request->path !== '/install') {
-        Response::redirect(url('install'))->send();
-        exit;
-    }
+$result = require dirname(__DIR__) . '/src/web.php';
+if ($result === false) {
+    return false; // PHP built-in dev server: serve the static file
 }
-
-if (!str_starts_with($request->path, '/api/')) {
-    Auth::start();
-}
-
-$router = new Router();
-(require SYNCCAL_ROOT . '/src/routes.php')($router);
-
-try {
-    $response = $router->dispatch($request);
-} catch (\Throwable $e) {
-    log_line('error.log', $e::class . ': ' . $e->getMessage() . ' @ ' . $e->getFile() . ':' . $e->getLine());
-    $detail = App::config('debug') ? $e->getMessage() : 'Something went wrong. The error has been logged.';
-    $response = str_starts_with($request->path, '/api/')
-        ? Response::json(['error' => $detail], 500)
-        : new Response(View::render('public/error', ['title' => 'Error', 'message' => $detail]), 500);
-}
-
-$response = $response
-    ->withHeader('X-Content-Type-Options', 'nosniff')
-    ->withHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
-if (str_starts_with($request->path, '/admin') || $request->path === '/install') {
-    $response = $response->withHeader('X-Frame-Options', 'DENY');
-}
-$response->send();

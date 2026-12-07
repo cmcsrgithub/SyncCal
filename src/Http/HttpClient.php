@@ -53,12 +53,10 @@ final class HttpClient
         $result = curl_exec($ch);
         if ($result === false) {
             $err = curl_error($ch);
-            curl_close($ch);
             throw new \RuntimeException("HTTP request to " . parse_url($url, PHP_URL_HOST) . " failed: $err");
         }
         $status = (int) curl_getinfo($ch, CURLINFO_RESPONSE_CODE);
         $effective = (string) curl_getinfo($ch, CURLINFO_EFFECTIVE_URL);
-        curl_close($ch);
 
         return ['status' => $status, 'body' => (string) $result, 'headers' => $responseHeaders, 'url' => $effective];
     }
